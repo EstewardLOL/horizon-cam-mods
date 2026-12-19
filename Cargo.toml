@@ -1,0 +1,10 @@
+[package]
+name = "my_zoom"
+version = "1.0.0"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+# Dependencies are supplied by Horizon's Mod SDK during the build
