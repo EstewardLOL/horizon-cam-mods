@@ -41,42 +41,25 @@ jobs:
           path: .horizon/sdk
           key: horizon-sdk-${{ hashFiles('Cargo.toml') }}
 
-      - name: Cache mod build dependencies
-        uses: Swatinem/rust-cache@v2
-
-      - name: Fetch and Build Official Zoom for Nightly 7ec3f5b
+      - name: Dump Zoom + Freecam Sources & SDK Signatures
         run: |
-          rm -rf _mods_repo _zoom_build
+          rm -rf _mods_repo _freecam_repo
           git clone --depth 1 https://github.com/horizon-rust/horizon-mods.git _mods_repo
-          cp -r _mods_repo/native/zoom _zoom_build
-          if [ -d .horizon/sdk ]; then
-            mkdir -p _zoom_build/.horizon
-            cp -r .horizon/sdk _zoom_build/.horizon/sdk
-          fi
-          python3 - <<'EOF'
-          import os, re
-          NEW_SDK = "7ec3f5b46c2cd06bff377e8080bffef3e7edff19"
-          for fname in ("_zoom_build/Cargo.toml", "_zoom_build/horizon-mod.toml"):
-              if not os.path.exists(fname):
-                  continue
-              text = open(fname).read()
-              text = re.sub(r'(sdk\s*=\s*")[^"]+(")', rf'\g<1>{NEW_SDK}\2', text)
-              text = re.sub(r'(horizon\s*=\s*")[^"]+(")', rf'\g<1>{NEW_SDK}\2', text)
-              open(fname, "w").write(text)
-              print(f"=== {fname} ===")
-              print(text)
-          EOF
-          cd _zoom_build
-          cargo horizon-mod build --wasm
+          git clone --depth 1 https://github.com/umbx-dot/horizon-freecam.git _freecam_repo
 
-      - name: Print real zoom source if compile fails
-        if: failure()
-        run: |
-          ls -la _zoom_build/src || true
-          cat _zoom_build/src/lib.rs || true
+          echo "=== ZOOM FILES ==="
+          find _mods_repo/native/zoom -maxdepth 3 -type f
+          echo "=== ZOOM Cargo.toml ==="
+          cat _mods_repo/native/zoom/Cargo.toml || true
+          echo "=== ZOOM horizon-mod.toml ==="
+          cat _mods_repo/native/zoom/horizon-mod.toml || true
+          echo "=== ZOOM src/lib.rs ==="
+          cat _mods_repo/native/zoom/src/lib.rs || true
 
-      - name: Upload .hmod Package
-        uses: actions/upload-artifact@v4
-        with:
-          name: zoom-mod
-          path: _zoom_build/target/horizon-mod/*.hmod
+          echo "=== FREECAM FILES ==="
+          find _freecam_repo -maxdepth 3 -type f
+          echo "=== FREECAM src ==="
+          head -n 400 _freecam_repo/src/*.rs || true
+
+          echo "=== SDK HOOK SIGNATURES ==="
+          grep -rn --exclude-dir=target -C 6 -E "fn (player_turn|camera_pose|camera_detached|movement_input|mouse_scrolling|zoom|client_tick_post)\b|struct (PlayerTurn|CameraPose|CameraDetached|MovementInput|MouseScrolling|Zoom)[A-Za-z0-9_]*\b" .horizon/sdk/ || true
