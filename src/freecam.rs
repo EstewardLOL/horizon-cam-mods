@@ -14,6 +14,7 @@ pub const MAX_SPEED: f64 = 8.0;
 pub const SPEED_STEP: f64 = 0.05;
 const WHEEL_STEP: f64 = 1.2;
 const SPRINT_FACTOR: f64 = 2.0;
+const TURN: f64 = 0.15;
 const MAX_PITCH: f32 = 90.0;
 const RADIUS: f64 = 0.2;
 
@@ -90,13 +91,15 @@ pub fn hold(input: usize, down: bool) {
     });
 }
 
-pub fn sync_look(yaw: f32, pitch: f32) {
+pub fn turn(xo: f64, yo: f64) -> bool {
     STATE.with_borrow_mut(|s| {
-        if let Some(c) = s.camera.as_mut() {
-            c.yaw = yaw;
-            c.pitch = pitch.clamp(-MAX_PITCH, MAX_PITCH);
-        }
-    });
+        let Some(c) = s.camera.as_mut() else {
+            return false;
+        };
+        c.yaw += (xo * TURN) as f32;
+        c.pitch = (c.pitch + (yo * TURN) as f32).clamp(-MAX_PITCH, MAX_PITCH);
+        true
+    })
 }
 
 pub fn tick(solid: impl Fn([i32; 3]) -> bool) {
