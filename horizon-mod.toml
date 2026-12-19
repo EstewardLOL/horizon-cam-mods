@@ -1,7 +1,7 @@
 id = "my_zoom"
-name = "Simple Zoom"
+name = "Zoom + Freecam"
 version = "1.0.0"
-description = "A clean zoom mod for Horizon."
+description = "Smooth Zoom up to 100x scroll + Freecam (F4 by default, rebindable in Controls)."
 authors = ["YourName"]
 license = "MIT"
 api = "0.2"
