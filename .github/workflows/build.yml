@@ -1,0 +1,31 @@
+name: Build Horizon Mod
+
+on:
+  workflow_dispatch:
+  push:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Install Horizon Mod Tooling
+        run: |
+          cargo install --locked --git https://github.com/horizon-rust/horizon cargo-horizon-mod
+
+      - name: Compile WebAssembly .hmod
+        run: |
+          cargo horizon-mod build --wasm
+
+      - name: Upload .hmod Package
+        uses: actions/upload-artifact@v4
+        with:
+          name: zoom-mod
+          path: target/horizon-mod/*.hmod
