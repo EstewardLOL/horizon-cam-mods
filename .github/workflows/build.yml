@@ -51,9 +51,8 @@ jobs:
       - name: Print real SDK hooks if compile fails
         if: failure()
         run: |
-          cargo horizon-mod hooks fov || true
-          cargo horizon-mod hooks camera || true
-          cargo horizon-mod hooks key || true
+          grep -rn -A 8 -E "fn (zoom|input_key|compute_fov)\(" .horizon/sdk/api/crates/horizon-mod-api/src/ || true
+          grep -rn -A 12 -E "pub struct .*Zoom|pub struct .*InputKey|pub struct .*ComputeFov" .horizon/sdk/api/crates/horizon-mod-api/src/ || true
 
       - name: Upload .hmod Package
         uses: actions/upload-artifact@v4
