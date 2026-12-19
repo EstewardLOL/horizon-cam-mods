@@ -6,3 +6,4 @@ authors = ["YourName"]
 license = "MIT"
 api = "0.2"
 side = "client"
+capabilities = ["registries"]
