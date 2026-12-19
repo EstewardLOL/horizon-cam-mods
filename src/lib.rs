@@ -3,9 +3,10 @@ mod freecam;
 use std::sync::Mutex;
 
 use mod_api::{
-    self, CameraPoseEvent, CameraType, ClientHost, ClientTickPostEvent, Flow, Hooks,
-    InputKeyEvent, KeyAction, KeyConflictContext, KeyRegistration, MouseScrollingEvent,
-    MovementInputEvent, Registrar, RegistrationContext, SettingSpec, ZoomEvent,
+    self, CalculatePlayerTurnEvent, CameraPoseEvent, CameraType, ClientHost,
+    ClientTickPostEvent, ComputeFovEvent, Flow, Hooks, InputKeyEvent, KeyAction,
+    KeyConflictContext, KeyRegistration, MouseScrollingEvent, MovementInputEvent, PlayerTurnEvent,
+    Registrar, RegistrationContext, SettingSpec, ZoomEvent,
 };
 
 const ID: &str = "my_zoom";
@@ -19,6 +20,7 @@ const LEVEL_MAX: f64 = 10.0;
 const LEVEL_DEFAULT: f64 = 4.0;
 const MIN_ZOOM: f32 = 1.25;
 const MAX_ZOOM: f32 = 100.0;
+const ENGINE_ZOOM_CAP: f32 = 10.0;
 const ZOOM_STEP: f32 = 1.25;
 
 const MOVES: [&str; 7] = [
@@ -44,9 +46,22 @@ struct ZoomSettings {
     sensitivity: bool,
 }
 
-#[derive(Default)]
 struct ZoomState {
     held: Option<(f32, ZoomSettings)>,
+    extra_prev: f32,
+    extra_curr: f32,
+    last_smooth: bool,
+}
+
+impl Default for ZoomState {
+    fn default() -> Self {
+        Self {
+            held: None,
+            extra_prev: 1.0,
+            extra_curr: 1.0,
+            last_smooth: true,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -66,15 +81,21 @@ impl ZoomState {
         } else if self.held.is_none()
             && let Some(settings) = key.start
         {
+            self.last_smooth = settings.smooth;
             self.held = Some((settings.level.clamp(MIN_ZOOM, MAX_ZOOM), settings));
         }
     }
 
     fn wheel(&mut self, steps: f32) -> bool {
-        let Some((zoom, _)) = &mut self.held else {
+        let Some((zoom, settings)) = &mut self.held else {
             return false;
         };
         *zoom = (*zoom * ZOOM_STEP.powf(steps)).clamp(MIN_ZOOM, MAX_ZOOM);
+        if !settings.smooth {
+            let target = (*zoom / ENGINE_ZOOM_CAP).max(1.0);
+            self.extra_curr = target;
+            self.extra_prev = target;
+        }
         true
     }
 
@@ -83,12 +104,45 @@ impl ZoomState {
         self.wheel(steps)
     }
 
+    fn tick_smooth(&mut self) {
+        let target = match self.held {
+            Some((factor, settings)) => {
+                self.last_smooth = settings.smooth;
+                (factor / ENGINE_ZOOM_CAP).max(1.0)
+            }
+            None => 1.0,
+        };
+        self.extra_prev = self.extra_curr;
+        if !self.last_smooth {
+            self.extra_curr = target;
+        } else {
+            self.extra_curr += (target - self.extra_curr) * 0.55;
+            if (target - self.extra_curr).abs() < 0.001 {
+                self.extra_curr = target;
+            }
+        }
+    }
+
+    fn extra_fov_scale(&self, partial: f32) -> f32 {
+        self.extra_prev + (self.extra_curr - self.extra_prev) * partial
+    }
+
+    fn extra_turn_scale(&self) -> Option<f64> {
+        let (factor, settings) = self.held?;
+        if settings.sensitivity && factor > ENGINE_ZOOM_CAP {
+            Some(f64::from(ENGINE_ZOOM_CAP / factor))
+        } else {
+            None
+        }
+    }
+
     fn view(&self) -> Option<mod_api::Zoom> {
         let (factor, settings) = self.held?;
+        let capped = factor.min(ENGINE_ZOOM_CAP);
         Some(mod_api::Zoom {
-            factor,
+            factor: capped,
             smooth: settings.smooth,
-            turn: if settings.sensitivity { 1.0 / factor } else { 1.0 },
+            turn: if settings.sensitivity { 1.0 / capped } else { 1.0 },
         })
     }
 }
@@ -192,7 +246,12 @@ impl Hooks for ZoomFreecam {
     }
 
     fn client_tick_post(&self, host: &mut dyn ClientHost, _: &mut ClientTickPostEvent) {
-        self.follow_zoom_key(host);
+        {
+            let key = self.read_zoom_key(host);
+            let mut state = self.zoom_state();
+            state.key(key);
+            state.tick_smooth();
+        }
 
         while host.consume_click(ID, FREECAM_KEY) {
             if freecam::active() {
@@ -229,20 +288,40 @@ impl Hooks for ZoomFreecam {
         }
     }
 
+    fn calculate_player_turn(&self, _: &dyn ClientHost, event: &mut CalculatePlayerTurnEvent) {
+        if let Some(scale) = self.zoom_state().extra_turn_scale() {
+            event.mouse_sensitivity *= scale;
+        }
+    }
+
+    fn player_turn(&self, _: &dyn ClientHost, event: &mut PlayerTurnEvent) -> Flow {
+        if freecam::turn(event.xo, event.yo) {
+            Flow::Cancel
+        } else {
+            Flow::Continue
+        }
+    }
+
     fn camera_pose(&self, _: &dyn ClientHost, event: &mut CameraPoseEvent<'_>) {
-        if freecam::active() {
-            freecam::sync_look(event.yaw, event.pitch);
-            if let Some((at, yaw, pitch)) = freecam::view(event.partial) {
-                *event.position = at;
-                event.yaw = yaw;
-                event.pitch = pitch;
-            }
+        if freecam::active()
+            && let Some((at, yaw, pitch)) = freecam::view(event.partial)
+        {
+            *event.position = at;
+            event.yaw = yaw;
+            event.pitch = pitch;
         }
     }
 
     fn zoom(&self, host: &dyn ClientHost, _: &mut ZoomEvent) -> Option<mod_api::Zoom> {
         self.follow_zoom_key(host);
         self.zoom_state().view()
+    }
+
+    fn compute_fov(&self, _: &dyn ClientHost, event: &mut ComputeFovEvent) {
+        let extra = self.zoom_state().extra_fov_scale(event.partial);
+        if extra > 1.001 {
+            event.degrees = (event.degrees / extra).clamp(1.0, 179.0);
+        }
     }
 
     fn mouse_scrolling(&self, host: &mut dyn ClientHost, event: &mut MouseScrollingEvent) -> Flow {
