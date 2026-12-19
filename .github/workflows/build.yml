@@ -41,25 +41,49 @@ jobs:
           path: .horizon/sdk
           key: horizon-sdk-${{ hashFiles('Cargo.toml') }}
 
-      - name: Dump Zoom + Freecam Sources & SDK Signatures
+      - name: Cache mod build dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build Zoom 100x for Nightly 7ec3f5b
         run: |
-          rm -rf _mods_repo _freecam_repo
+          rm -rf _mods_repo _zoom_build
           git clone --depth 1 https://github.com/horizon-rust/horizon-mods.git _mods_repo
-          git clone --depth 1 https://github.com/umbx-dot/horizon-freecam.git _freecam_repo
+          cp -r _mods_repo/native/zoom _zoom_build
+          if [ -d .horizon/sdk ]; then
+            mkdir -p _zoom_build/.horizon
+            cp -r .horizon/sdk _zoom_build/.horizon/sdk
+          fi
+          python3 - <<'EOF'
+          import os, re
+          NEW_SDK = "7ec3f5b46c2cd06bff377e8080bffef3e7edff19"
+          cargo = "_zoom_build/Cargo.toml"
+          text = open(cargo).read()
+          text = re.sub(r'(sdk\s*=\s*")[^"]+(")', rf'\g<1>{NEW_SDK}\2', text)
+          open(cargo, "w").write(text)
 
-          echo "=== ZOOM FILES ==="
-          find _mods_repo/native/zoom -maxdepth 3 -type f
-          echo "=== ZOOM Cargo.toml ==="
-          cat _mods_repo/native/zoom/Cargo.toml || true
-          echo "=== ZOOM horizon-mod.toml ==="
-          cat _mods_repo/native/zoom/horizon-mod.toml || true
-          echo "=== ZOOM src/lib.rs ==="
-          cat _mods_repo/native/zoom/src/lib.rs || true
+          lib = "_zoom_build/src/lib.rs"
+          ltext = open(lib).read()
+          ltext = ltext.replace("const MAX: f32 = 10.0;", "const MAX: f32 = 100.0;")
+          open(lib, "w").write(ltext)
+          EOF
+          grep "const MAX" _zoom_build/src/lib.rs
+          cd _zoom_build
+          cargo horizon-mod build --wasm
 
-          echo "=== FREECAM FILES ==="
-          find _freecam_repo -maxdepth 3 -type f
-          echo "=== FREECAM src ==="
-          head -n 400 _freecam_repo/src/*.rs || true
+      - name: Dump remaining zoom + PlayerTurnEvent signatures
+        if: always()
+        run: |
+          echo "=== ZOOM TAIL ==="
+          tail -n +75 _zoom_build/src/lib.rs || true
+          echo "=== PLAYER_TURN SDK ==="
+          grep -rn --exclude-dir=target -C 6 "PlayerTurn" .horizon/sdk _mods_repo 2>/dev/null | head -n 80 || true
+          echo "=== PLAYER_TURN FN ==="
+          grep -rn --exclude-dir=target -C 4 "player_turn" .horizon/sdk _mods_repo 2>/dev/null | head -n 80 || true
+          echo "=== KEY_CONFLICT / CAMERA_TYPE ==="
+          grep -rn --exclude-dir=target -C 4 "camera_detached" .horizon/sdk 2>/dev/null | head -n 40 || true
 
-          echo "=== SDK HOOK SIGNATURES ==="
-          grep -rn --exclude-dir=target -C 6 -E "fn (player_turn|camera_pose|camera_detached|movement_input|mouse_scrolling|zoom|client_tick_post)\b|struct (PlayerTurn|CameraPose|CameraDetached|MovementInput|MouseScrolling|Zoom)[A-Za-z0-9_]*\b" .horizon/sdk/ || true
+      - name: Upload Zoom 100x .hmod
+        uses: actions/upload-artifact@v4
+        with:
+          name: zoom-100x-mod
+          path: _zoom_build/target/horizon-mod/*.hmod
