@@ -3,4 +3,6 @@ name = "Simple Zoom"
 version = "1.0.0"
 description = "A clean zoom mod for Horizon."
 authors = ["YourName"]
-kind = "mod"
+license = "MIT"
+api = "0.2"
+side = "client"
