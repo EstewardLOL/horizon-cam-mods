@@ -11,45 +11,20 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@v4
 
-      - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: wasm32-unknown-unknown
-
-      - name: Restore cargo-horizon-mod binary
-        id: cache-tool
-        uses: actions/cache/restore@v4
-        with:
-          path: ~/.cargo/bin/cargo-horizon-mod
-          key: cargo-horizon-mod-${{ runner.os }}-v1
-
-      - name: Install Horizon Mod Tooling
-        if: steps.cache-tool.outputs.cache-hit != 'true'
-        run: |
-          cargo install --locked --git https://github.com/horizon-rust/horizon cargo-horizon-mod
-
-      - name: Save cargo-horizon-mod binary
-        if: always() && steps.cache-tool.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: ~/.cargo/bin/cargo-horizon-mod
-          key: cargo-horizon-mod-${{ runner.os }}-v1
-
       - name: Cache Horizon SDK
         uses: actions/cache@v4
         with:
           path: .horizon/sdk
           key: horizon-sdk-${{ hashFiles('Cargo.toml') }}
 
-      - name: Cache mod build dependencies
-        uses: Swatinem/rust-cache@v2
-
-      - name: Build & Inspect FOV / Turn Signatures
+      - name: Read exact ComputeFov + PlayerTurn signatures
         run: |
-          cargo horizon-mod build --wasm
-          echo "=== SDK FILES ==="
-          find .horizon/sdk -maxdepth 4 | head -n 60 || true
-          echo "=== COMPUTE_FOV ==="
-          grep -rni -C 8 "compute_fov" .horizon/sdk target/horizon-mod/group/my_zoom/target/ 2>/dev/null | head -n 90 || true
-          echo "=== CALCULATE_PLAYER_TURN ==="
-          grep -rni -C 8 "calculate_player_turn" .horizon/sdk target/horizon-mod/group/my_zoom/target/ 2>/dev/null | head -n 90 || true
+          FILE=".horizon/sdk/api/crates/horizon-mod-vocab/generated/mod_api_generated.rs"
+          echo "=== FN COMPUTE_FOV ==="
+          grep -n -C 8 "fn compute_fov(" "$FILE"
+          echo "=== STRUCT COMPUTE_FOV ==="
+          grep -n -A 14 "pub struct ComputeFovEvent" "$FILE"
+          echo "=== FN PLAYER_TURN ==="
+          grep -n -C 8 "fn player_turn(" "$FILE"
+          echo "=== STRUCT PLAYER_TURN ==="
+          grep -n -A 14 "pub struct PlayerTurnEvent" "$FILE"
