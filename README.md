@@ -1,2 +1,2 @@
-# horizon-zoom
-A fork/unofficial Horizon Zoom Mod for Minecraft Horizon Edition
+# horizon-cam-mods
+A fork/unofficial Horizon Zoom + Freecam Mod for Minecraft Horizon Edition
