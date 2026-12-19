@@ -16,13 +16,44 @@ jobs:
         with:
           targets: wasm32-unknown-unknown
 
+      - name: Restore cargo-horizon-mod binary
+        id: cache-tool
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.cargo/bin/cargo-horizon-mod
+          key: cargo-horizon-mod-${{ runner.os }}-v1
+
       - name: Install Horizon Mod Tooling
+        if: steps.cache-tool.outputs.cache-hit != 'true'
         run: |
           cargo install --locked --git https://github.com/horizon-rust/horizon cargo-horizon-mod
+
+      - name: Save cargo-horizon-mod binary
+        if: always() && steps.cache-tool.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.cargo/bin/cargo-horizon-mod
+          key: cargo-horizon-mod-${{ runner.os }}-v1
+
+      - name: Cache Horizon SDK
+        uses: actions/cache@v4
+        with:
+          path: .horizon/sdk
+          key: horizon-sdk-${{ hashFiles('Cargo.toml') }}
+
+      - name: Cache mod build dependencies
+        uses: Swatinem/rust-cache@v2
 
       - name: Compile WebAssembly .hmod
         run: |
           cargo horizon-mod build --wasm
+
+      - name: Print real SDK hooks if compile fails
+        if: failure()
+        run: |
+          cargo horizon-mod hooks fov || true
+          cargo horizon-mod hooks camera || true
+          cargo horizon-mod hooks key || true
 
       - name: Upload .hmod Package
         uses: actions/upload-artifact@v4
