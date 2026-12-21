@@ -1,8 +1,8 @@
 id = "my_zoom"
 name = "Zoom + Freecam"
-version = "1.0.0"
-description = "Smooth Zoom up to 100x scroll + Freecam (F4 by default, rebindable in Controls)."
-authors = ["YourName"]
+version = "1.1.0"
+description = "A camera utility mod adding configurable Zoom and Freecam."
+authors = ["ExwrLOL"]
 license = "MIT"
 api = "0.2"
 side = "client"
