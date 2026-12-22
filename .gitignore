@@ -1,1 +1,6 @@
 horizon-cam-mods.code-workspace
+/target/
+/.horizon/
+/mod.wasm
+all_files.txt
+/probe.txt
